@@ -91,6 +91,8 @@ h2{font-size:18px;font-weight:600;margin:0}
 .tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--sw)}
 .t-coffee{background:var(--roast);color:#FBF3EA}
 .t-milk{background:var(--paper);color:var(--espresso);box-shadow:inset 0 0 0 1.5px var(--line)}
+.t-snack{background:#F6E7C8;color:var(--espresso);box-shadow:inset 0 0 0 1.5px #EAD3A4}
+.t-snack .t-price{color:#8A5A12}
 .t-name{font-size:17px;font-weight:600;line-height:1.25}
 .t-price{font-size:22px;font-weight:700;letter-spacing:-.3px}
 .t-coffee .t-price{color:#F3D3AE} .t-milk .t-price{color:var(--roast)}
@@ -313,7 +315,10 @@ function defaultSupplies(){return [
   S('chocsauce','Chocolate sauce','g',1000,540),S('biscoffsauce','Biscoff sauce','g',1600,1280),S('nutella','Nutella','g',680,679),
   S('fibisco','Fibisco cookie crumbs','g',500,275),S('biscoffcrumb','Crushed Biscoff','g',500,655),S('oreo','Crushed Oreo','g',500,184),
   S('cinnamon','Cinnamon','g',50,82),S('strawberry','Strawberry syrup / jam','ml',750,0),S('blueberry','Blueberry syrup / jam','ml',750,0),
-  S('seasalt','Sea salt cream','ml',1000,0),S('whipped','Whipped cream','g',1000,0),S('cups','Cups + lids (16 oz)','pc',50,0,2,.4),S('straws','Straws','pc',100,0,1,.3)]}
+  S('seasalt','Sea salt cream','ml',1000,0),S('whipped','Whipped cream','g',1000,0),S('cups','Cups + lids (16 oz)','pc',50,0,2,.4),S('straws','Straws','pc',100,0,1,.3),...snackSupplies()]}
+function snackSupplies(){return [S('fries','Frozen fries','g',3000,360,1,.3),S('cheesepowder','Cheese flavor powder','g',500,0,1,.2),
+  S('bbqpowder','BBQ flavor powder','g',500,0,1,.2),S('sourcreampowder','Sour cream flavor powder','g',500,0,1,.2),
+  S('oil','Cooking oil','ml',1000,0,1,.3),S('friescup','Fries cups / bags','pc',100,0,1,.2)].map(x=>({...x,est:x.id!=='fries'}))}
 function defaultMenu(){
   const M=(id,name,cat,price,swatch,recipe)=>({id,name,cat,price,swatch,active:true,est:true,recipe:Object.entries(recipe).map(([s,q])=>({s,q}))});
   const cs={cups:1,straws:1};
@@ -328,7 +333,10 @@ function defaultMenu(){
     M('bluemilk','Blueberry milk','Milk',100,'#6B4FA0',{milk:220,blueberry:40,...cs}),
     M('nutellamilk','Nutella milk','Milk',125,'#5A3424',{milk:200,nutella:30,chocsauce:10,...cs}),
     M('oreomilk','Milky oreo','Milk',125,'#2E2A28',{milk:200,oreo:20,whipped:25,chocsauce:10,...cs}),
-    M('biscoffmilk','Milky biscoff','Milk',130,'#B4652E',{milk:200,biscoffsauce:30,biscoffcrumb:10,...cs})]}
+    M('biscoffmilk','Milky biscoff','Milk',130,'#B4652E',{milk:200,biscoffsauce:30,biscoffcrumb:10,...cs}),...snackMenu()]}
+function snackMenu(){
+  const F=(id,name,sw,flav)=>({id,name,cat:'Snacks',price:50,swatch:sw,active:true,est:true,recipe:[{s:'fries',q:125},{s:flav,q:5},{s:'oil',q:15},{s:'friescup',q:1}]});
+  return [F('cheesefries','Cheese fries','#F2C14E','cheesepowder'),F('bbqfries','BBQ fries','#8B3A1E','bbqpowder'),F('sourcreamfries','Sour cream fries','#B9D3A8','sourcreampowder')]}
 function defaultAddons(){return [
   {id:'shot',name:'Extra shot',price:20,cat:'All',recipe:[{s:'beans',q:18}]},
   {id:'drizzle',name:'Extra caramel drizzle',price:10,cat:'All',recipe:[{s:'caramelsauce',q:10}]},
@@ -336,7 +344,7 @@ function defaultAddons(){return [
   {id:'hot',name:'Hot',price:0,cat:'Coffee',recipe:[]},
   {id:'lesssweet',name:'Less sweet',price:0,cat:'All',recipe:[]}]}
 function defaults(){
-  return {v:2,supplies:defaultSupplies(),menu:defaultMenu(),addons:defaultAddons(),
+  return {v:3,supplies:defaultSupplies(),menu:defaultMenu(),addons:defaultAddons(),
     capital:[{id:uid(),label:'Equipment',amount:45800},{id:uid(),label:'Beans & trainer',amount:6770},{id:uid(),label:'Syrups, sauces, crumbs, milk',amount:9796},
       {id:uid(),label:'Wiring',amount:5000},{id:uid(),label:'Cart',amount:27990},{id:uid(),label:'Foldable tables & chairs',amount:5000}],
     fixed:[{id:uid(),label:'Barista salary (1 staff)',amount:600,per:'day'},{id:uid(),label:'Space rent + electricity',amount:3000,per:'month'}],
@@ -351,7 +359,9 @@ function migrate(s){
   if((s.v||1)<2&&!s.capital.some(c=>/table|chair/i.test(c.label)))s.capital.push({id:uid(),label:'Foldable tables & chairs',amount:5000});
   s.restocks.forEach(r=>{if(r.drawer===undefined)r.drawer=!!r.cash});
   s.expenses.forEach(e=>{if(e.drawer===undefined)e.drawer=true});
-  s.v=2;return s}
+  if((s.v||1)<3){for(const x of snackSupplies())if(!s.supplies.some(y=>y.id===x.id))s.supplies.push(x);
+    for(const x of snackMenu())if(!s.menu.some(y=>y.id===x.id))s.menu.push(x)}
+  s.v=3;return s}
 const EXP_CATS=['Ice','Gas / transport','Packaging','Repairs','Other'];
 const FREE_REASONS=['Staff drink','Promo / friend','Remake'];
 const WASTE_REASONS=['Spilled','Expired / spoiled','Other'];
@@ -456,6 +466,7 @@ const linePrice=l=>item(l.id).price+sum(l.addons.map(a=>(addon(a)||{}).price));
 function lineRecipe(l){const m={};for(const r of [...item(l.id).recipe,...l.addons.flatMap(a=>(addon(a)||{recipe:[]}).recipe)])m[r.s]=(m[r.s]||0)+r.q;return Object.entries(m).map(([s,q])=>({s,q}))}
 const lineName=l=>item(l.id).name+(l.addons.length?' + '+l.addons.map(a=>(addon(a)||{}).name).filter(Boolean).join(', '):'');
 const cartTotal=()=>cart.pay==='free'?0:sum(cart.lines.map(l=>linePrice(l)*l.qty));
+const addonFits=(a,m)=>a.cat===m.cat||(a.cat==='All'&&m.cat!=='Snacks');
 const ownerOK=()=>!state.pin||Date.now()<ui.ownerUntil;
 
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2800)}
@@ -508,7 +519,7 @@ function renderOrder(){
   let tiles='';
   for(const c of show){const ms=state.menu.filter(m=>m.cat===c&&m.active!==false);if(!ms.length)continue;
     tiles+=`<div class="cat-title">${esc(c)}</div><div class="tiles">`+ms.map(m=>{const q=inCart(m.id),st=drinkStatus(m,q);
-      return `<button class="tile ${c==='Coffee'?'t-coffee':'t-milk'} ${st}" data-act="add" data-id="${m.id}" style="--sw:${m.swatch||'#B9814E'}" aria-label="Add ${esc(m.name)}, ${peso(m.price)}">
+      return `<button class="tile ${c==='Coffee'?'t-coffee':c==='Snacks'?'t-snack':'t-milk'} ${st}" data-act="add" data-id="${m.id}" style="--sw:${m.swatch||'#B9814E'}" aria-label="Add ${esc(m.name)}, ${peso(m.price)}">
         <span><span class="t-name">${esc(m.name)}</span>${st==='out'?'<br><span class="chip bad">Not enough stock</span>':st==='low'?'<br><span class="chip warn">Running low</span>':''}</span>
         <span class="t-price">${peso(m.price)}</span>${q?`<span class="t-qty">${q}</span>`:''}</button>`}).join('')+'</div>'}
   const total=cartTotal(),num=nextNum(),tend=cart.tendered;
@@ -530,8 +541,8 @@ function renderOrder(){
       <div class="tk-line"><div><div class="nm">${esc(lineName(l))}</div><div class="each">${peso(linePrice(l))} each</div></div>
       <div class="amt">${cart.pay==='free'?'Free':peso(linePrice(l)*l.qty)}</div>
       <div class="row" style="gap:8px"><div class="stepper"><button data-act="dec" data-i="${i}" aria-label="One less">−</button><span>${l.qty}</span><button data-act="inc" data-i="${i}" aria-label="One more">+</button></div>
-      ${state.addons.some(a=>a.cat==='All'||a.cat===item(l.id).cat)?`<button class="opts" data-act="opts" data-i="${i}">${l.addons.length?'Change options':'Add options'}</button>`:''}</div><div></div></div>`).join('')
-      :'<div class="tk-empty">Tap a drink to add it to this order.</div>'}</div>
+      ${state.addons.some(a=>addonFits(a,item(l.id)))?`<button class="opts" data-act="opts" data-i="${i}">${l.addons.length?'Change options':'Add options'}</button>`:''}</div><div></div></div>`).join('')
+      :'<div class="tk-empty">Tap an item to add it to this order.</div>'}</div>
     <div class="tk-foot">
       <div class="tk-total"><span class="muted">Total</span><b>${peso(total)}</b></div>
       <div class="pay" role="group" aria-label="Payment">${Object.entries(PAY).map(([k,l])=>`<button data-act="pay" data-p="${k}" aria-pressed="${cart.pay===k}">${l}</button>`).join('')}</div>
@@ -639,7 +650,7 @@ function renderMoney(){
       <div class="card"><h2 style="margin-bottom:4px">${P==='day'?(isCur?'Today so far':'That day'):isCur?label+' so far':label}</h2>
         <div class="muted" style="font-size:13px;margin-bottom:8px">${prev.sales>0?`${peso(prev.sales,0)} in sales ${prevName}${change!==null&&!isCur?`, ${change>=0?'up':'down'} ${Math.abs(change)}%`:''}${isCur&&P!=='day'?' (full period)':''}`:`No sales ${prevName}`}</div>
         <div class="ledger">
-          <div class="lrow"><span>Sales<span class="sub">${d.paidN} orders, ${d.cups} drinks${P!=='day'?`, ${d.sellDays} day${d.sellDays===1?'':'s'} open`:''}</span></span><span>${peso(d.sales)}</span></div>
+          <div class="lrow"><span>Sales<span class="sub">${d.paidN} orders, ${d.cups} items${P!=='day'?`, ${d.sellDays} day${d.sellDays===1?'':'s'} open`:''}</span></span><span>${peso(d.sales)}</span></div>
           <div class="lrow minus"><span>Ingredients used</span><span>− ${peso(d.ingredients,0)}</span></div>
           ${d.freeCost+d.wasteCost?`<div class="lrow minus"><span>Free drinks and waste<span class="sub">${d.freeN} free, ${d.wasteN} waste logged</span></span><span>− ${peso(d.freeCost+d.wasteCost,0)}</span></div>`:''}
           <div class="lrow minus"><span>Other expenses</span><span>− ${peso(d.other)}</span></div>
@@ -687,7 +698,7 @@ function renderMoney(){
         <div class="chart">${barsSVG(dailySales,dayLabels,{h:130,hi:bestIdx})}</div></div>`}
       <div class="card"><h2 style="margin-bottom:6px">${P==='day'&&d.refs.length?'GCash and Maya to check':'What sold'}</h2>
         ${P==='day'&&d.refs.length?`<p class="muted" style="font-size:13px;margin:0 0 6px">Match these against your wallet history.</p><table class="tbl">${d.refs.map(o=>`<tr><td class="nm">#${o.num} ${PAY[o.pay]}</td><td>Ref ${esc(o.ref||'—')}</td><td class="sub">${fmtTime(o.ts)}</td><td class="r">${peso(o.total)}</td></tr>`).join('')}</table><h2 style="margin:18px 0 6px">What sold</h2>`:''}
-        ${per.length?`<table class="tbl"><thead><tr><th>Drink</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Profit / cup</th></tr></thead><tbody>
+        ${per.length?`<table class="tbl"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Profit each</th></tr></thead><tbody>
         ${per.map(p=>`<tr><td class="nm">${esc(p.name)}</td><td class="r">${p.qty}</td><td class="r">${peso(p.sales)}</td><td class="r">${peso((p.sales-p.cost)/p.qty,0)}</td></tr>`).join('')}</tbody></table>`
         :'<div class="muted" style="font-size:14px">No sales in this period.</div>'}
       </div>
@@ -774,12 +785,13 @@ function renderPayback(){
 function renderSetup(){
   const tab=ui.setupTab,ec=estCounts();let body='';
   if(tab==='menu'){
-    body=`<div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Drink</th><th class="r">Price</th><th class="r">Cost / cup</th><th class="r">Profit / cup</th><th></th></tr></thead><tbody>
+    body=`<div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Item</th><th class="r">Price</th><th class="r">Cost each</th><th class="r">Profit each</th><th></th></tr></thead><tbody>
     ${state.menu.map(m=>{const c=drinkCost(m);return `<tr><td><div class="nm"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${m.swatch};margin-right:8px"></span>${esc(m.name)}</div>
       <div class="sub">${esc(m.cat)}${m.active===false?', hidden from menu':''}${m.est?', recipe is a guess':''}</div></td>
       <td class="r">${peso(m.price)}</td><td class="r">${peso(c,2)}</td><td class="r"><b>${peso(m.price-c,0)}</b> <span class="sub">${m.price?Math.round((m.price-c)/m.price*100):0}%</span></td>
       <td class="r"><button class="btn line sm" data-act="editdrink" data-id="${m.id}">Edit</button></td></tr>`}).join('')}
-    </tbody></table></div><div style="margin-top:14px"><button class="btn primary" data-act="editdrink" data-id="">Add a drink</button></div>`;
+    </tbody></table></div><div class="row" style="margin-top:14px"><button class="btn primary" data-act="editdrink" data-id="">Add a drink</button><button class="btn line" data-act="editdrink" data-id="" data-cat="Snacks">Add a snack</button></div>
+    <p class="note">New ingredients go in the Supplies tab first, then pick them in the recipe. A new category shows up as its own section on the order screen.</p>`;
   }else if(tab==='addons'){
     body=`<p class="muted" style="margin:0 0 12px;font-size:14px">Options the barista can add to a drink on the order screen. Ones with ingredients take stock and add cost. These are suggestions; change or delete them.</p>
     <div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Add-on</th><th>For</th><th class="r">Price</th><th class="r">Cost</th><th></th></tr></thead><tbody>
@@ -819,7 +831,7 @@ function renderSetup(){
       <div class="card"><h2>Storage</h2><p>${store.mode==='idb'?'Saving on this device.':store.mode==='ls'?'Saving on this device (basic storage).':'This browser isn\'t saving data. Changes are lost on reload.'} ${navigator.onLine?'Online now.':'Offline: everything still works.'}</p></div>
     </div>`}
   $('#v-setup').innerHTML=`<div class="head"><h1>Setup</h1>
-    <div class="seg">${[['menu','Menu'],['addons','Add-ons'],['supplies','Supplies'],['fixed','Running costs'],['data','PIN & backup']].map(([k,l])=>`<button data-act="stab" data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div></div>
+    <div class="seg">${[['menu','Menu & snacks'],['addons','Add-ons'],['supplies','Supplies'],['fixed','Running costs'],['data','PIN & backup']].map(([k,l])=>`<button data-act="stab" data-t="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div></div>
     ${(tab==='menu'||tab==='supplies')&&(ec.noPrice||ec.menu)?`<div class="banner"><span>Some of this is my guesses so you can try the app. Set the real pack sizes, prices and recipes and the costs will be accurate. Anything you save stops being marked as a guess.</span></div>`:''}
     ${body}`}
 
@@ -828,17 +840,18 @@ let draft=null;
 const supOptions=sel=>state.supplies.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
 function recipeModal(){
   const m=draft,isA=m._kind==='addon';
-  openModal(`<h2>${m._new?(isA?'Add an add-on':'Add a drink'):'Edit '+esc(m.name)}</h2>
+  openModal(`<h2>${m._new?(isA?'Add an add-on':m.cat==='Snacks'?'Add a snack':'Add a drink'):'Edit '+esc(m.name)}</h2>
   <div class="form-grid" style="margin-top:12px">
     <label class="fld full">Name<input id="d-name" value="${esc(m.name)}"></label>
     ${isA?`<label class="fld">For<select id="d-cat">${['All',...new Set(state.menu.map(x=>x.cat))].map(c=>`<option value="${esc(c)}" ${c===m.cat?'selected':''}>${c==='All'?'All drinks':esc(c)}</option>`).join('')}</select></label>
       <label class="fld">Extra price (₱)<input id="d-price" type="number" inputmode="decimal" value="${m.price}"></label>`
-    :`<label class="fld">Category<select id="d-cat">${[...new Set([...state.menu.map(x=>x.cat),'Coffee','Milk'])].map(c=>`<option ${c===m.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+    :`<label class="fld">Category<select id="d-cat">${[...new Set([...state.menu.map(x=>x.cat),'Coffee','Milk','Snacks'])].map(c=>`<option ${c===m.cat?'selected':''}>${esc(c)}</option>`).join('')}<option value="__new">New category…</option></select></label>
+    <label class="fld" id="d-newcat-wrap" hidden>New category name<input id="d-newcat" placeholder="e.g. Pastries, Non-coffee"></label>
     <label class="fld">Price (₱)<input id="d-price" type="number" inputmode="decimal" value="${m.price}"></label>
     <label class="fld">Tile colour<input id="d-sw" type="color" value="${m.swatch}" style="padding:4px"></label>
     <label class="fld">On the menu<select id="d-active"><option value="1" ${m.active!==false?'selected':''}>Show</option><option value="0" ${m.active===false?'selected':''}>Hide</option></select></label>`}
   </div>
-  <h2 style="margin:20px 0 4px;font-size:16px">${isA?'Ingredients it adds':'Recipe for one cup'}</h2><p class="muted" style="margin:0 0 10px;font-size:13px">${isA?'Leave empty for options like "Less sweet".':'How much of each supply goes into one drink. This deducts stock and works out the cost.'}</p>
+  <h2 style="margin:20px 0 4px;font-size:16px">${isA?'Ingredients it adds':m.cat==='Snacks'?'Recipe for one order':'Recipe for one cup'}</h2><p class="muted" style="margin:0 0 10px;font-size:13px">${isA?'Leave empty for options like "Less sweet".':'How much of each supply goes into one '+(m.cat==='Snacks'?'order':'drink')+'. This deducts stock and works out the cost.'}</p>
   <div id="rlines">${m.recipe.map((r,i)=>{const s=sup(r.s);return `<div class="rline"><select data-r="s">${supOptions(r.s)}</select>
     <input data-r="q" type="number" inputmode="decimal" step="any" value="${r.q}"><span class="u">${s?s.unit:''}</span><span class="c">${peso(r.q*unitCost(s),2)}</span>
     <button class="xbtn" data-act="rdel" data-i="${i}" aria-label="Remove ingredient">×</button></div>`}).join('')}</div>
@@ -846,7 +859,7 @@ function recipeModal(){
   <div class="costbox" id="d-cost"></div>
   <div class="acts">${m._new?'':'<button class="btn danger" data-act="delrecipe" style="margin-right:auto">Delete</button>'}<button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="saverecipe">Save</button></div>`);
   updCost()}
-function readRecipe(){const m=draft;m.name=$('#d-name').value.trim();m.cat=$('#d-cat').value;m.price=+$('#d-price').value||0;
+function readRecipe(){const m=draft;m.name=$('#d-name').value.trim();m.cat=$('#d-cat').value==='__new'?($('#d-newcat').value.trim()||'Other'):$('#d-cat').value;m.price=+$('#d-price').value||0;
   if(m._kind!=='addon'){m.swatch=$('#d-sw').value;m.active=$('#d-active').value==='1'}
   m.recipe=$$('#rlines .rline').map(r=>({s:$('[data-r=s]',r).value,q:+$('[data-r=q]',r).value||0}))}
 function updCost(){if(!$('#d-cost'))return;readRecipe();const c=recipeCost(draft.recipe);
@@ -885,7 +898,7 @@ function wasteModal(){
     <label class="fld">Reason<select id="w-r">${WASTE_REASONS.map(r=>`<option>${r}</option>`).join('')}</select></label></div>
   <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="savewaste">Log waste</button></div>`);
   const upd=()=>{const s=sup($('#w-s').value);$('#w-u').textContent=s?'('+s.unit+')':''};$('#w-s').onchange=upd;upd()}
-function optsModal(i){const l=cart.lines[i],m=item(l.id),list=state.addons.filter(a=>a.cat==='All'||a.cat===m.cat);draft={i};
+function optsModal(i){const l=cart.lines[i],m=item(l.id),list=state.addons.filter(a=>addonFits(a,m));draft={i};
   openModal(`<h2>${esc(m.name)} options</h2><p class="muted" style="margin:0">Applies to all ${l.qty} in this line.</p>
   <div class="optlist" style="margin-top:8px">${list.map(a=>`<label><span>${esc(a.name)} <span class="muted">${a.price?'+'+peso(a.price):''}</span></span><input type="checkbox" value="${a.id}" ${l.addons.includes(a.id)?'checked':''}></label>`).join('')}</div>
   <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="saveopts">Done</button></div>`)}
@@ -1059,7 +1072,8 @@ const acts={
   delexp:d=>{state.expenses=state.expenses.filter(e=>e.id!==d.id);save();render()},
   stab:d=>{ui.setupTab=d.t;render()},
   editdrink:d=>{const m=d.id?item(d.id):null;
-    draft=m?{...JSON.parse(JSON.stringify(m)),_kind:'drink'}:{_new:true,_kind:'drink',id:uid(),name:'',cat:'Coffee',price:0,swatch:'#B9814E',active:true,recipe:[{s:'beans',q:18},{s:'milk',q:180},{s:'cups',q:1},{s:'straws',q:1}]};recipeModal()},
+    draft=m?{...JSON.parse(JSON.stringify(m)),_kind:'drink'}:d.cat==='Snacks'?{_new:true,_kind:'drink',id:uid(),name:'',cat:'Snacks',price:0,swatch:'#E0A84A',active:true,recipe:[]}
+      :{_new:true,_kind:'drink',id:uid(),name:'',cat:'Coffee',price:0,swatch:'#B9814E',active:true,recipe:[{s:'beans',q:18},{s:'milk',q:180},{s:'cups',q:1},{s:'straws',q:1}]};recipeModal()},
   editaddon:d=>{const a=d.id?addon(d.id):null;draft=a?{...JSON.parse(JSON.stringify(a)),_kind:'addon'}:{_new:true,_kind:'addon',id:uid(),name:'',cat:'All',price:0,recipe:[]};recipeModal()},
   radd:()=>{readRecipe();draft.recipe.push({s:state.supplies[0].id,q:0});recipeModal()},
   rdel:d=>{readRecipe();draft.recipe.splice(+d.i,1);recipeModal()},
@@ -1110,7 +1124,7 @@ document.addEventListener('input',e=>{const t=e.target;
   else if(t.id==='c-units')$('#c-packs').value=((+t.value||0)/(draft.packSize||1)).toFixed(2);
   else if(t.id==='c-packs')$('#c-units').value=Math.round((+t.value||0)*draft.packSize*10)/10;
   else if(t.id==='sh-count'){const df=(+t.value||0)-draft.c.expected;$('#sh-diff').innerHTML=t.value===''?'':Math.abs(df)<1?'<span style="color:var(--ok)">Matches</span>':`<span style="color:${df<0?'var(--bad)':'var(--warn)'}">${df<0?'Short by ':'Over by '}${peso(Math.abs(df))}</span>`}});
-document.addEventListener('change',e=>{const t=e.target;if(t.closest('#rlines'))updCost();if(t.id==='reason-in')cart.reason=t.value;
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='d-cat'&&$('#d-newcat-wrap')){$('#d-newcat-wrap').hidden=t.value!=='__new';if(t.value==='__new')$('#d-newcat').focus()}if(t.closest('#rlines'))updCost();if(t.id==='reason-in')cart.reason=t.value;
   if(t.dataset.cap||t.dataset.fx||t.dataset.split||t.dataset.set)render()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
   if(f.dataset.form==='expense'){const amt=+f.amt.value;if(!(amt>0))return;const k=ui.moneyDay||today(),ts=k===today()?Date.now():keyToDate(k).getTime();
