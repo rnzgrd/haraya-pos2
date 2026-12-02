@@ -225,6 +225,8 @@ h2{font-size:18px;font-weight:600;margin:0}
 .choice-grid{display:grid;grid-template-columns:1fr;gap:10px}
 .choice{min-height:64px;border-radius:14px;background:var(--foam);border:1.5px solid var(--line);font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
 .choice:active{background:var(--latte)}
+.choice[aria-pressed="true"]{background:var(--roast);border-color:var(--roast);color:#fff}
+.choice[aria-pressed="true"] small{color:#F3D3AE;font-size:18px}
 .choice small{font-size:14px;color:var(--muted);font-weight:500}
 .optlist label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid #F0E8DE;font-size:16px}
 .optlist input{width:24px;height:24px}
@@ -341,10 +343,15 @@ function defaultMenu(){
     M('oreomilk','Milky oreo','Milk',125,'#2E2A28',{milk:200,oreo:20,whipped:25,chocsauce:10,...cs}),
     M('biscoffmilk','Milky biscoff','Milk',130,'#B4652E',{milk:200,biscoffsauce:30,biscoffcrumb:10,...cs}),...snackMenu()]}
 function snackMenu(){
-  return [{id:'friesitem',name:'Fries',cat:'Snacks',price:50,swatch:'#F2C14E',active:true,est:true,
-    recipe:[{s:'fries',q:125},{s:'oil',q:15},{s:'friescup',q:1}],
-    choices:{title:'Flavor',options:[{id:uid(),name:'Cheese',price:0,recipe:[{s:'cheesepowder',q:5}]},
-      {id:uid(),name:'BBQ',price:0,recipe:[{s:'bbqpowder',q:5}]},{id:uid(),name:'Sour cream',price:0,recipe:[{s:'sourcreampowder',q:5}]}]}}]}
+  const flav=q=>[['Cheese','cheesepowder'],['BBQ','bbqpowder'],['Sour cream','sourcreampowder']].map(([n,sp])=>({id:uid(),name:n,price:0,recipe:[{s:sp,q}]}));
+  return [{id:'friesitem',name:'Small fries',cat:'Snacks',price:50,swatch:'#F2C14E',active:true,est:true,
+    recipe:[{s:'fries',q:125},{s:'oil',q:15},{s:'friescup',q:1}],choices:{title:'Flavor',max:1,options:flav(5)}},
+    {id:'largefries',name:'Large fries',cat:'Snacks',price:100,swatch:'#E0A030',active:true,est:true,
+    recipe:[{s:'fries',q:250},{s:'oil',q:30},{s:'friescup',q:1}],choices:{title:'Flavor',max:2,options:flav(10)}}]}
+function largeFrom(sm){ // doubles the small recipe (packaging stays 1)
+  const dbl=r=>({s:r.s,q:(sup(r.s)||{}).unit==='pc'?r.q:r.q*2});
+  return {id:'largefries',name:'Large fries',cat:'Snacks',price:100,swatch:'#E0A030',active:sm.active!==false,est:true,recipe:sm.recipe.map(dbl),
+    choices:{title:(sm.choices||{}).title||'Flavor',max:2,options:((sm.choices||{}).options||[]).map(o=>({id:uid(),name:o.name,price:o.price||0,recipe:(o.recipe||[]).map(dbl)}))}}}
 const OLD_FRIES=[['cheesefries','Cheese'],['bbqfries','BBQ'],['sourcreamfries','Sour cream']];
 function defaultAddons(){return [
   {id:'shot',name:'Extra shot',price:20,cat:'All',recipe:[{s:'beans',q:18}]},
@@ -353,7 +360,7 @@ function defaultAddons(){return [
   {id:'hot',name:'Hot',price:0,cat:'Coffee',recipe:[]},
   {id:'lesssweet',name:'Less sweet',price:0,cat:'All',recipe:[]}]}
 function defaults(){
-  return {v:4,supplies:defaultSupplies(),menu:defaultMenu(),addons:defaultAddons(),
+  return {v:5,supplies:defaultSupplies(),menu:defaultMenu(),addons:defaultAddons(),
     capital:[{id:uid(),label:'Equipment',amount:45800},{id:uid(),label:'Beans & trainer',amount:6770},{id:uid(),label:'Syrups, sauces, crumbs, milk',amount:9796},
       {id:uid(),label:'Wiring',amount:5000},{id:uid(),label:'Cart',amount:27990},{id:uid(),label:'Foldable tables & chairs',amount:5000}],
     fixed:[{id:uid(),label:'Barista salary (1 staff)',amount:600,per:'day'},{id:uid(),label:'Space rent + electricity',amount:3000,per:'month'}],
@@ -380,7 +387,10 @@ function migrate(s){
         recipe:base,choices:{title:'Flavor',options:old.map(o=>({id:uid(),name:o.nm,price:Math.max(0,o.m.price-old[0].m.price),recipe:o.m.recipe.filter(r=>!base.some(b=>key(b)===key(r)))}))}};
       const at=s.menu.findIndex(x=>x.id===old[0].m.id);
       s.menu=s.menu.filter(x=>!OLD_FRIES.some(o=>o[0]===x.id));s.menu.splice(Math.max(0,Math.min(at,s.menu.length)),0,fries)}}
-  s.v=4;return s}
+  if((s.v||1)<5){const sm=s.menu.find(x=>x.id==='friesitem');
+    if(sm&&!s.menu.some(x=>x.id==='largefries')){if(sm.name==='Fries')sm.name='Small fries';if(sm.choices)sm.choices.max=1;
+      const _st=state;state=s;const lg=largeFrom(sm);state=_st;s.menu.splice(s.menu.indexOf(sm)+1,0,lg)}}
+  s.v=5;return s}
 const EXP_CATS=['Ice','Gas / transport','Packaging','Repairs','Other'];
 const FREE_REASONS=['Staff drink','Promo / friend','Remake'];
 const WASTE_REASONS=['Spilled','Expired / spoiled','Other'];
@@ -481,11 +491,12 @@ function shiftCash(sh,until=Date.now()){
 /* ================= UI state ================= */
 const ui={view:'order',cat:'All',ordFilter:'preparing',moneyDay:null,setupTab:'menu',week:null,ownerUntil:0};
 let cart;const newCart=()=>({lines:[],name:'',pay:'cash',tendered:null,ref:'',reason:FREE_REASONS[0]});cart=newCart();
-const lineKey=(id,ads,ch)=>id+'|'+[...ads].sort().join(',')+(ch?'|'+ch:'');
-const choiceOf=l=>{const c=item(l.id).choices;return l.choice&&c?c.options.find(o=>o.id===l.choice):null};
-const linePrice=l=>item(l.id).price+((choiceOf(l)||{}).price||0)+sum(l.addons.map(a=>(addon(a)||{}).price));
-function lineRecipe(l){const m={};for(const r of [...item(l.id).recipe,...((choiceOf(l)||{}).recipe||[]),...l.addons.flatMap(a=>(addon(a)||{recipe:[]}).recipe)])m[r.s]=(m[r.s]||0)+r.q;return Object.entries(m).map(([s,q])=>({s,q}))}
-const lineName=l=>item(l.id).name+(choiceOf(l)?' ('+choiceOf(l).name+')':'')+(l.addons.length?' + '+l.addons.map(a=>(addon(a)||{}).name).filter(Boolean).join(', '):'');
+const lineKey=(id,ads,ch)=>id+'|'+[...ads].sort().join(',')+(ch&&ch.length?'|'+[...ch].sort().join(','):'');
+const choicesOf=l=>{const c=item(l.id).choices;return c&&l.choices?l.choices.map(id=>c.options.find(o=>o.id===id)).filter(Boolean):[]};
+const choiceLabel=l=>choicesOf(l).map(o=>o.name).join(' + ');
+const linePrice=l=>item(l.id).price+sum(choicesOf(l).map(o=>o.price||0))+sum(l.addons.map(a=>(addon(a)||{}).price));
+function lineRecipe(l){const m={},ch=choicesOf(l);for(const r of [...item(l.id).recipe,...ch.flatMap(o=>(o.recipe||[]).map(r=>({s:r.s,q:r.q/ch.length}))),...l.addons.flatMap(a=>(addon(a)||{recipe:[]}).recipe)])m[r.s]=(m[r.s]||0)+r.q;return Object.entries(m).map(([s,q])=>({s,q}))}
+const lineName=l=>item(l.id).name+(choicesOf(l).length?' ('+choiceLabel(l)+')':'')+(l.addons.length?' + '+l.addons.map(a=>(addon(a)||{}).name).filter(Boolean).join(', '):'');
 const cartTotal=()=>cart.pay==='free'?0:sum(cart.lines.map(l=>linePrice(l)*l.qty));
 const addonFits=(a,m)=>a.cat===m.cat||(a.cat==='All'&&m.cat!=='Snacks');
 const ownerOK=()=>!state.pin||Date.now()<ui.ownerUntil;
@@ -878,7 +889,9 @@ function recipeModal(){
     <button class="xbtn" data-act="rdel" data-i="${i}" aria-label="Remove ingredient">×</button></div>`}).join('')}</div>
   <button class="btn ghost sm" data-act="radd">Add ingredient</button>
   ${isA?'':`<h2 style="margin:22px 0 4px;font-size:16px">Choices</h2><p class="muted" style="margin:0 0 10px;font-size:13px">For flavors or variants picked after tapping the item, like fries flavors. Each choice can add an ingredient and an extra price. Leave empty if there's nothing to choose.</p>
-  <div class="fld" style="margin-bottom:8px;max-width:260px">Choice name<input id="c-title" value="${esc((m.choices||{}).title||'Flavor')}"></div>
+  <div class="row" style="align-items:flex-end;margin-bottom:8px"><div class="fld" style="width:220px">Choice name<input id="c-title" value="${esc((m.choices||{}).title||'Flavor')}"></div>
+    <div class="fld" style="width:200px">Customer can pick up to<select id="c-max">${[1,2,3,4].map(n=>`<option value="${n}" ${n===(+((m.choices||{}).max)||1)?'selected':''}>${n}</option>`).join('')}</select></div></div>
+  <p class="muted" style="margin:0 0 10px;font-size:13px">When more than one is picked, the amounts are split between them. Set each amount for a full order of just that ${'choice'}.</p>
   <div id="clines">${((m.choices||{}).options||[]).map((o,i)=>{const r=(o.recipe||[])[0]||{};return `<div class="cline" data-id="${o.id}"><input data-c="name" value="${esc(o.name)}" placeholder="e.g. Cheese">
     <input data-c="price" type="number" inputmode="decimal" value="${o.price||''}" placeholder="+₱0"><select data-c="s"><option value="">No ingredient</option>${supOptions(r.s)}</select>
     <input data-c="q" type="number" inputmode="decimal" step="any" value="${r.q??''}" placeholder="Amount"><button class="xbtn" data-act="cdel" data-i="${i}" aria-label="Remove choice">×</button></div>`}).join('')}</div>
@@ -891,7 +904,7 @@ function readRecipe(){const m=draft;m.name=$('#d-name').value.trim();m.cat=$('#d
   m.recipe=$$('#rlines .rline').map(r=>({s:$('[data-r=s]',r).value,q:+$('[data-r=q]',r).value||0}));
   if($('#clines')){const opts=$$('#clines .cline').map(r=>{const sv=$('[data-c=s]',r).value,q=+$('[data-c=q]',r).value||0;
       return {id:r.dataset.id,name:$('[data-c=name]',r).value.trim(),price:+$('[data-c=price]',r).value||0,recipe:sv&&q>0?[{s:sv,q}]:[]}});
-    m.choices={title:$('#c-title').value.trim()||'Option',options:opts}}}
+    m.choices={title:$('#c-title').value.trim()||'Option',max:+$('#c-max').value||1,options:opts}}}
 function updCost(){if(!$('#d-cost'))return;readRecipe();const c=recipeCost(draft.recipe)+choiceAvgCost(draft);
   $$('#rlines .rline').forEach((row,i)=>{const r=draft.recipe[i],s=sup(r.s);$('.u',row).textContent=s?s.unit:'';$('.c',row).textContent=peso(r.q*unitCost(s),2)});
   $('#d-cost').innerHTML=`<div><span class="muted">Cost</span><b>${peso(c,2)}</b></div><div><span class="muted">Profit</span><b>${peso(draft.price-c,2)}</b></div>${draft.price?`<div><span class="muted">Margin</span><b>${Math.round((draft.price-c)/draft.price*100)}%</b></div>`:''}`}
@@ -928,10 +941,18 @@ function wasteModal(){
     <label class="fld">Reason<select id="w-r">${WASTE_REASONS.map(r=>`<option>${r}</option>`).join('')}</select></label></div>
   <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="savewaste">Log waste</button></div>`);
   const upd=()=>{const s=sup($('#w-s').value);$('#w-u').textContent=s?'('+s.unit+')':''};$('#w-s').onchange=upd;upd()}
-function choiceModal(m){
-  openModal(`<h2>${esc(m.name)}</h2><p class="muted" style="margin:0 0 14px">Choose ${esc((m.choices.title||'an option').toLowerCase())}.</p>
-  <div class="choice-grid">${m.choices.options.map(o=>`<button class="choice" data-act="add" data-id="${m.id}" data-choice="${o.id}">${esc(o.name)}${o.price?`<small>+${peso(o.price)}</small>`:''}</button>`).join('')}</div>
-  <div class="acts"><button class="btn ghost" data-act="close">Cancel</button></div>`,true)}
+function choiceModal(m){const max=Math.max(1,+(m.choices.max)||1),t=esc((m.choices.title||'option').toLowerCase());
+  if(max===1){openModal(`<h2>${esc(m.name)}</h2><p class="muted" style="margin:0 0 14px">Choose ${t}.</p>
+    <div class="choice-grid">${m.choices.options.map(o=>`<button class="choice" data-act="add" data-id="${m.id}" data-choice="${o.id}">${esc(o.name)}${o.price?`<small>+${peso(o.price)}</small>`:''}</button>`).join('')}</div>
+    <div class="acts"><button class="btn ghost" data-act="close">Cancel</button></div>`,true);return}
+  draft={pick:[],m:m.id,max};
+  openModal(`<h2>${esc(m.name)}</h2><p class="muted" style="margin:0 0 14px">Choose up to ${max} ${t}s.</p>
+    <div class="choice-grid">${m.choices.options.map(o=>`<button class="choice" data-act="ctoggle" data-c="${o.id}" aria-pressed="false">${esc(o.name)}<small>${o.price?'+'+peso(o.price):''}</small></button>`).join('')}</div>
+    <div class="acts"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" id="cpick-add" data-act="cpickadd" disabled>Pick a ${t}</button></div>`,true)}
+function updPick(){const m=item(draft.m),t=(m.choices.title||'option').toLowerCase();
+  $$('.choice[data-act=ctoggle]').forEach(b=>{const on=draft.pick.includes(b.dataset.c);b.setAttribute('aria-pressed',on);b.querySelector('small').textContent=on?'✓':(m.choices.options.find(o=>o.id===b.dataset.c).price?'+'+peso(m.choices.options.find(o=>o.id===b.dataset.c).price):'')});
+  const btn=$('#cpick-add');btn.disabled=!draft.pick.length;
+  btn.textContent=draft.pick.length?'Add ('+draft.pick.map(id=>m.choices.options.find(o=>o.id===id).name).join(' + ')+')':'Pick a '+t}
 function optsModal(i){const l=cart.lines[i],m=item(l.id),list=state.addons.filter(a=>addonFits(a,m));draft={i};
   openModal(`<h2>${esc(m.name)} options</h2><p class="muted" style="margin:0">Applies to all ${l.qty} in this line.</p>
   <div class="optlist" style="margin-top:8px">${list.map(a=>`<label><span>${esc(a.name)} <span class="muted">${a.price?'+'+peso(a.price):''}</span></span><input type="checkbox" value="${a.id}" ${l.addons.includes(a.id)?'checked':''}></label>`).join('')}</div>
@@ -1047,12 +1068,12 @@ const acts={
   lock:()=>{ui.ownerUntil=0;toast('Locked.');render()},
   cat:d=>{ui.cat=d.c;render()},
   add:d=>{const m=item(d.id);if(m.choices&&m.choices.options.length&&!d.choice){choiceModal(m);return}
-    const k=lineKey(d.id,[],d.choice),l=cart.lines.find(x=>x.key===k);if(l)l.qty++;else cart.lines.push({key:k,id:d.id,qty:1,addons:[],choice:d.choice||null});closeModal();
+    const ch=d.choice?d.choice.split(',').filter(Boolean):[],k=lineKey(d.id,[],ch),l=cart.lines.find(x=>x.key===k);if(l)l.qty++;else cart.lines.push({key:k,id:d.id,qty:1,addons:[],choices:ch});closeModal();
     if(cart.tendered!==null&&cart.tendered<cartTotal())cart.tendered=null;render()},
   inc:d=>{cart.lines[+d.i].qty++;if(cart.tendered!==null&&cart.tendered<cartTotal())cart.tendered=null;render()},
   dec:d=>{const l=cart.lines[+d.i];l.qty--;if(l.qty<=0)cart.lines.splice(+d.i,1);render()},
   opts:d=>optsModal(+d.i),
-  saveopts:()=>{const l=cart.lines[draft.i];l.addons=$$('.optlist input:checked').map(x=>x.value);l.key=lineKey(l.id,l.addons,l.choice);
+  saveopts:()=>{const l=cart.lines[draft.i];l.addons=$$('.optlist input:checked').map(x=>x.value);l.key=lineKey(l.id,l.addons,l.choices);
     const dup=cart.lines.find(x=>x!==l&&x.key===l.key);if(dup){dup.qty+=l.qty;cart.lines.splice(draft.i,1)}closeModal();render()},
   pay:d=>{cart.pay=d.p;render()},
   tend:d=>{cart.tendered=+d.v;render()},
@@ -1063,7 +1084,7 @@ const acts={
     const total=cartTotal();
     if(cart.pay==='cash'&&cart.tendered!==null&&cart.tendered<total){toast('Cash received is less than the total.');return}
     if((cart.pay==='gcash'||cart.pay==='maya')&&cart.ref.replace(/\D/g,'').length<4){toast(`Enter at least the last 4 digits of the ${PAY[cart.pay]} reference.`);$('#ref-in')&&$('#ref-in').focus();return}
-    const lines=cart.lines.map(l=>{const rec=lineRecipe(l);return {key:l.key,menuId:l.id,base:item(l.id).name,choiceName:(choiceOf(l)||{}).name||'',name:lineName(l),price:linePrice(l),qty:l.qty,unitCost:recipeCost(rec),recipe:rec,addons:[...l.addons]}});
+    const lines=cart.lines.map(l=>{const rec=lineRecipe(l);return {key:l.key,menuId:l.id,base:item(l.id).name,choiceName:choiceLabel(l),name:lineName(l),price:linePrice(l),qty:l.qty,unitCost:recipeCost(rec),recipe:rec,addons:[...l.addons]}});
     lines.forEach(l=>l.recipe.forEach(r=>{const s=sup(r.s);if(s)s.stock-=r.q*l.qty}));
     const num=nextNum(),tend=cart.pay==='cash'&&cart.tendered!==null?cart.tendered:total;
     state.orders.push({id:uid(),num,ts:Date.now(),name:cart.name.trim(),lines,total,cost:sum(lines.map(l=>l.unitCost*l.qty)),pay:cart.pay,
@@ -1112,6 +1133,8 @@ const acts={
   editaddon:d=>{const a=d.id?addon(d.id):null;draft=a?{...JSON.parse(JSON.stringify(a)),_kind:'addon'}:{_new:true,_kind:'addon',id:uid(),name:'',cat:'All',price:0,recipe:[]};recipeModal()},
   radd:()=>{readRecipe();draft.recipe.push({s:state.supplies[0].id,q:0});recipeModal()},
   rdel:d=>{readRecipe();draft.recipe.splice(+d.i,1);recipeModal()},
+  ctoggle:d=>{const p=draft.pick,i=p.indexOf(d.c);if(i>=0)p.splice(i,1);else{if(p.length>=draft.max)p.shift();p.push(d.c)}updPick()},
+  cpickadd:()=>{if(!draft.pick.length)return;acts.add({id:draft.m,choice:draft.pick.join(',')})},
   cadd:()=>{readRecipe();if(!draft.choices)draft.choices={title:'Flavor',options:[]};draft.choices.options.push({id:uid(),name:'',price:0,recipe:[]});recipeModal()},
   cdel:d=>{readRecipe();draft.choices.options.splice(+d.i,1);recipeModal()},
   saverecipe:()=>{readRecipe();if(!draft.name){toast('Give it a name.');return}
