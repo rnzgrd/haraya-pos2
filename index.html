@@ -91,6 +91,9 @@ h2{font-size:18px;font-weight:600;margin:0}
 .tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--sw)}
 .t-coffee{background:var(--roast);color:#FBF3EA}
 .t-milk{background:var(--paper);color:var(--espresso);box-shadow:inset 0 0 0 1.5px var(--line)}
+.t-seasonal{background:#5A1E2B;color:#FBEFE8}
+.t-seasonal .t-price{color:#F6C9A8}
+.t-seasonal .t-qty{background:#F6C9A8;color:#5A1E2B}
 .t-snack{background:#F6E7C8;color:var(--espresso);box-shadow:inset 0 0 0 1.5px #EAD3A4}
 .t-snack .t-price{color:#8A5A12}
 .t-name{font-size:17px;font-weight:600;line-height:1.25}
@@ -352,6 +355,28 @@ function largeFrom(sm){ // doubles the small recipe (packaging stays 1)
   const dbl=r=>({s:r.s,q:(sup(r.s)||{}).unit==='pc'?r.q:r.q*2});
   return {id:'largefries',name:'Large fries',cat:'Snacks',price:100,swatch:'#E0A030',active:sm.active!==false,est:true,recipe:sm.recipe.map(dbl),
     choices:{title:(sm.choices||{}).title||'Flavor',max:2,options:((sm.choices||{}).options||[]).map(o=>({id:uid(),name:o.name,price:o.price||0,recipe:(o.recipe||[]).map(dbl)}))}}}
+function newItemsDec(){ // recipes left empty: the owners fill them in on the iPad
+  const I=(id,name,cat,price,swatch,extra={})=>({id,name,cat,price,swatch,active:true,est:true,recipe:[],...extra});
+  return [
+    {after:'Coffee',item:I('harayaspecial','Haraya special','Coffee',150,'#7A4A2A')},
+    {after:'Milk',item:I('ubevelvet','Ube velvet cloud','Milk',129,'#7B5BA6')},
+    {after:'Milk',item:I('putobumbong','Puto bumbong latte','Seasonal',250,'#5B3A7A')},
+    {after:'Seasonal',item:I('smores','S\'mores latte','Seasonal',179,'#A8743F')},
+    {after:'Seasonal',item:I('chocoberry','Merry choco berry','Seasonal',160,'#B0303F')},
+    {after:'Snacks',item:I('churros','Churros','Snacks',80,'#C98A3E',{choices:{title:'Size',max:1,options:[
+      {id:uid(),name:'4 pcs',price:0,recipe:[]},{id:uid(),name:'6 pcs',price:40,recipe:[]},{id:uid(),name:'8 pcs',price:75,recipe:[]}]}})},
+    {after:'Snacks',item:I('croffle','Croffle','Snacks',70,'#D9A55B',{choices:{title:'Flavor',max:1,options:[
+      {id:uid(),name:'Plain',price:0,recipe:[]},{id:uid(),name:'Biscoff',price:110,recipe:[]},{id:uid(),name:'Oreo cream',price:100,recipe:[]},{id:uid(),name:'Brownie Nutella',price:120,recipe:[]}]}})},
+    {after:'Snacks',item:I('poppersfries','Chicken poppers with fries','Snacks',149,'#D98A3A')},
+    {after:'Snacks',item:I('poppers','Chicken poppers','Snacks',149,'#C46A2B')}]}
+function dipAddons(){return [['dip_biscoff','Biscoff dip'],['dip_nutella','Nutella dip'],['dip_whitechoc','White chocolate dip']]
+  .map(([id,name])=>({id,name,price:25,cat:'item:churros',recipe:[]}))}
+function addNewItemsDec(menu,addons){
+  for(const {after,item:it} of newItemsDec()){if(menu.some(m=>m.id===it.id))continue;
+    let at=-1;menu.forEach((m,i)=>{if(m.cat===after)at=i});
+    if(at<0)menu.forEach((m,i)=>{if(m.cat===it.cat)at=i});
+    if(at<0)menu.push(it);else menu.splice(at+1,0,it)}
+  for(const a of dipAddons())if(!addons.some(x=>x.id===a.id))addons.push(a)}
 const OLD_FRIES=[['cheesefries','Cheese'],['bbqfries','BBQ'],['sourcreamfries','Sour cream']];
 function defaultAddons(){return [
   {id:'shot',name:'Extra shot',price:20,cat:'All',recipe:[{s:'beans',q:18}]},
@@ -360,12 +385,13 @@ function defaultAddons(){return [
   {id:'hot',name:'Hot',price:0,cat:'Coffee',recipe:[]},
   {id:'lesssweet',name:'Less sweet',price:0,cat:'All',recipe:[]}]}
 function defaults(){
-  return {v:5,supplies:defaultSupplies(),menu:defaultMenu(),addons:defaultAddons(),
+  const menu=defaultMenu(),addons=defaultAddons();addNewItemsDec(menu,addons);
+  return {v:6,staffDays:{},supplies:defaultSupplies(),menu,addons,
     capital:[{id:uid(),label:'Equipment',amount:45800},{id:uid(),label:'Beans & trainer',amount:6770},{id:uid(),label:'Syrups, sauces, crumbs, milk',amount:9796},
       {id:uid(),label:'Wiring',amount:5000},{id:uid(),label:'Cart',amount:27990},{id:uid(),label:'Foldable tables & chairs',amount:5000}],
-    fixed:[{id:uid(),label:'Barista salary (1 staff)',amount:600,per:'day'},{id:uid(),label:'Space rent + electricity',amount:3000,per:'month'}],
+    fixed:[{id:uid(),label:'Barista pay',amount:600,per:'barista'},{id:uid(),label:'Space rent + electricity',amount:3000,per:'month'}],
     orders:[],expenses:[],restocks:[],shifts:[],waste:[],deposits:[],
-    settings:{evenPct:50,split:{payback:50,emergency:20,owners:30}},
+    settings:{evenPct:50,baristas:1,split:{payback:50,emergency:20,owners:30}},
     cloud:{url:'',key:'',lastSent:null},pin:null,lastBackup:null}}
 function migrate(s){
   const d=defaults();
@@ -390,7 +416,10 @@ function migrate(s){
   if((s.v||1)<5){const sm=s.menu.find(x=>x.id==='friesitem');
     if(sm&&!s.menu.some(x=>x.id==='largefries')){if(sm.name==='Fries')sm.name='Small fries';if(sm.choices)sm.choices.max=1;
       const _st=state;state=s;const lg=largeFrom(sm);state=_st;s.menu.splice(s.menu.indexOf(sm)+1,0,lg)}}
-  s.v=5;return s}
+  if((s.v||1)<6){addNewItemsDec(s.menu,s.addons);if(!s.staffDays)s.staffDays={};if(s.settings.baristas==null)s.settings.baristas=1;
+    s.fixed.forEach(f=>{if(f.per==='day'&&/barista|staff/i.test(f.label)){f.per='barista';if(/salary \(1 staff\)/i.test(f.label))f.label='Barista pay'}})}
+  if(!s.staffDays)s.staffDays={};
+  s.v=6;return s}
 const EXP_CATS=['Ice','Gas / transport','Packaging','Repairs','Other'];
 const FREE_REASONS=['Staff drink','Promo / friend','Remake'];
 const WASTE_REASONS=['Spilled','Expired / spoiled','Other'];
@@ -431,14 +460,16 @@ function idx(){
   const start=[...work].sort()[0]||null;
   _idx={orders,expenses:by(state.expenses),waste:by(state.waste),restocks:by(state.restocks),shifts:by(state.shifts,s=>s.day),work,start};
   _idxVer=ver;return _idx}
+const baristaCount=(k,worked)=>Object.prototype.hasOwnProperty.call(state.staffDays||{},k)?state.staffDays[k]:(worked?(state.settings.baristas??1):0);
 function fixedFor(k,assumeWork){
   const I=idx(),started=(I.start&&k>=I.start)||assumeWork,worked=assumeWork||I.work.has(k);
-  let daily=0,spread=0;const items=[];
-  if(!started)return {daily,spread,items};
+  let daily=0,spread=0;const items=[],baristas=baristaCount(k,worked);
+  if(!started)return {daily,spread,items,baristas};
   for(const f of state.fixed){const a=+f.amount||0;let v=0;
-    if(f.per==='day'){if(worked)v=a;daily+=v}else{v=f.per==='week'?a/7:a*12/365;spread+=v}
+    if(f.per==='barista'){v=a*baristas;daily+=v}
+    else if(f.per==='day'){if(worked)v=a;daily+=v}else{v=f.per==='week'?a/7:a*12/365;spread+=v}
     if(v)items.push({label:f.label,amount:v,per:f.per})}
-  return {daily,spread,items}}
+  return {daily,spread,items,baristas}}
 function dayStats(k,assumeWork){
   const I=idx(),os=I.orders.get(k)||[],ex=I.expenses.get(k)||[],ws=I.waste.get(k)||[],rs=(I.restocks.get(k)||[]);
   const paid=os.filter(o=>o.pay!=='free'),free=os.filter(o=>o.pay==='free');
@@ -498,7 +529,8 @@ const linePrice=l=>item(l.id).price+sum(choicesOf(l).map(o=>o.price||0))+sum(l.a
 function lineRecipe(l){const m={},ch=choicesOf(l);for(const r of [...item(l.id).recipe,...ch.flatMap(o=>(o.recipe||[]).map(r=>({s:r.s,q:r.q/ch.length}))),...l.addons.flatMap(a=>(addon(a)||{recipe:[]}).recipe)])m[r.s]=(m[r.s]||0)+r.q;return Object.entries(m).map(([s,q])=>({s,q}))}
 const lineName=l=>item(l.id).name+(choicesOf(l).length?' ('+choiceLabel(l)+')':'')+(l.addons.length?' + '+l.addons.map(a=>(addon(a)||{}).name).filter(Boolean).join(', '):'');
 const cartTotal=()=>cart.pay==='free'?0:sum(cart.lines.map(l=>linePrice(l)*l.qty));
-const addonFits=(a,m)=>a.cat===m.cat||(a.cat==='All'&&m.cat!=='Snacks');
+const addonFits=(a,m)=>a.cat==='item:'+m.id||a.cat===m.cat||(a.cat==='All'&&m.cat!=='Snacks');
+const addonForLabel=c=>c==='All'?'All drinks':c.startsWith('item:')?'Only '+((item(c.slice(5))||{}).name||'removed item'):c;
 const ownerOK=()=>!state.pin||Date.now()<ui.ownerUntil;
 
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2800)}
@@ -551,9 +583,9 @@ function renderOrder(){
   let tiles='';
   for(const c of show){const ms=state.menu.filter(m=>m.cat===c&&m.active!==false);if(!ms.length)continue;
     tiles+=`<div class="cat-title">${esc(c)}</div><div class="tiles">`+ms.map(m=>{const q=inCart(m.id),st=drinkStatus(m,q);
-      return `<button class="tile ${c==='Coffee'?'t-coffee':c==='Snacks'?'t-snack':'t-milk'} ${st}" data-act="add" data-id="${m.id}" style="--sw:${m.swatch||'#B9814E'}" aria-label="Add ${esc(m.name)}, ${peso(m.price)}">
+      return `<button class="tile ${c==='Coffee'?'t-coffee':c==='Snacks'?'t-snack':c==='Seasonal'?'t-seasonal':'t-milk'} ${st}" data-act="add" data-id="${m.id}" style="--sw:${m.swatch||'#B9814E'}" aria-label="Add ${esc(m.name)}, ${peso(m.price)}">
         <span><span class="t-name">${esc(m.name)}</span>${st==='out'?'<br><span class="chip bad">Not enough stock</span>':st==='low'?'<br><span class="chip warn">Running low</span>':''}</span>
-        <span class="t-price">${peso(m.price)}</span>${q?`<span class="t-qty">${q}</span>`:''}</button>`}).join('')+'</div>'}
+        <span class="t-price">${(m.choices&&m.choices.options.some(o=>o.price))?'<small style="font-size:13px;font-weight:500">from </small>':''}${peso(m.price)}</span>${q?`<span class="t-qty">${q}</span>`:''}</button>`}).join('')+'</div>'}
   const total=cartTotal(),num=nextNum(),tend=cart.tendered;
   const quick=[...new Set([total,Math.ceil(total/50)*50,Math.ceil(total/100)*100,500,1000].filter(v=>v>=total&&v>0))].slice(0,4);
   let payExtra='';
@@ -686,7 +718,8 @@ function renderMoney(){
           <div class="lrow minus"><span>Ingredients used</span><span>− ${peso(d.ingredients,0)}</span></div>
           ${d.freeCost+d.wasteCost?`<div class="lrow minus"><span>Free drinks and waste<span class="sub">${d.freeN} free, ${d.wasteN} waste logged</span></span><span>− ${peso(d.freeCost+d.wasteCost,0)}</span></div>`:''}
           <div class="lrow minus"><span>Other expenses</span><span>− ${peso(d.other)}</span></div>
-          <div class="lrow minus"><span>Staff pay</span><span>− ${peso(d.staff,0)}</span></div>
+          <div class="lrow minus" style="align-items:center"><span>Staff pay${P==='day'?`<span class="sub">${d.days[0].fixed.baristas} barista${d.days[0].fixed.baristas===1?'':'s'} on duty</span>`:''}</span>
+            ${P==='day'?`<span class="stepper" style="margin-left:auto;margin-right:12px"><button data-act="staff" data-k="${from}" data-n="-1" aria-label="One less barista">−</button><span>${d.days[0].fixed.baristas}</span><button data-act="staff" data-k="${from}" data-n="1" aria-label="One more barista">+</button></span>`:''}<span>− ${peso(d.staff,0)}</span></div>
           <div class="lrow minus"><span>Rent and bills<span class="sub">${P==='day'?'Daily share of monthly costs':'Share of monthly costs for these days'}</span></span><span>− ${peso(d.overhead,0)}</span></div>
           <div class="lrule"></div>
           <div class="lrow total ${d.profit<0?'neg':''}"><span>Profit</span><span>${peso(d.profit,0)}</span></div>
@@ -827,7 +860,7 @@ function renderSetup(){
   }else if(tab==='addons'){
     body=`<p class="muted" style="margin:0 0 12px;font-size:14px">Options the barista can add to a drink on the order screen. Ones with ingredients take stock and add cost. These are suggestions; change or delete them.</p>
     <div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Add-on</th><th>For</th><th class="r">Price</th><th class="r">Cost</th><th></th></tr></thead><tbody>
-    ${state.addons.map(a=>`<tr><td class="nm">${esc(a.name)}</td><td>${esc(a.cat==='All'?'All drinks':a.cat)}</td><td class="r">${a.price?'+'+peso(a.price):'Free'}</td><td class="r">${peso(recipeCost(a.recipe),2)}</td><td class="r"><button class="btn line sm" data-act="editaddon" data-id="${a.id}">Edit</button></td></tr>`).join('')}
+    ${state.addons.map(a=>`<tr><td class="nm">${esc(a.name)}</td><td>${esc(addonForLabel(a.cat))}</td><td class="r">${a.price?'+'+peso(a.price):'Free'}</td><td class="r">${peso(recipeCost(a.recipe),2)}</td><td class="r"><button class="btn line sm" data-act="editaddon" data-id="${a.id}">Edit</button></td></tr>`).join('')}
     </tbody></table></div><div style="margin-top:14px"><button class="btn primary" data-act="editaddon" data-id="">Add an add-on</button></div>`;
   }else if(tab==='supplies'){
     body=`<div class="card" style="padding:6px 10px"><table class="tbl"><thead><tr><th>Supply</th><th class="r">Pack</th><th class="r">Pack price</th><th class="r">Per unit</th><th class="r">Warn at</th><th></th></tr></thead><tbody>
@@ -837,13 +870,15 @@ function renderSetup(){
       <td class="r"><button class="btn line sm" data-act="editsup" data-id="${s.id}">Edit</button></td></tr>`).join('')}
     </tbody></table></div><div style="margin-top:14px"><button class="btn primary" data-act="editsup" data-id="">Add a supply</button></div>`;
   }else if(tab==='fixed'){
-    const perDay=sum(state.fixed.map(f=>f.per==='day'?+f.amount:f.per==='week'?f.amount/7:f.amount*12/365)),m=avgMargin();
-    body=`<div class="card" style="max-width:760px"><h2>Running costs</h2><p class="muted" style="margin:4px 0 16px;font-size:14px">Costs you pay no matter how much you sell. "Per day worked" is only counted on days you open. Weekly and monthly costs are spread across every calendar day.</p>
+    const nb=state.settings.baristas??1,perDay=sum(state.fixed.map(f=>f.per==='barista'?f.amount*nb:f.per==='day'?+f.amount:f.per==='week'?f.amount/7:f.amount*12/365)),m=avgMargin();
+    body=`<div class="card" style="max-width:760px"><h2>Running costs</h2><p class="muted" style="margin:4px 0 16px;font-size:14px">Costs you pay no matter how much you sell. "Per barista per day" is multiplied by the baristas on duty. "Per day worked" is only counted on days you open. Weekly and monthly costs are spread across every calendar day.</p>
       ${state.fixed.map(f=>`<div class="fx-row"><input data-fx="${f.id}" data-k="label" value="${esc(f.label)}" aria-label="Cost"><input data-fx="${f.id}" data-k="amount" type="number" inputmode="decimal" value="${f.amount}" aria-label="Amount">
-        <select data-fx="${f.id}" data-k="per" aria-label="How often">${[['day','Per day worked'],['week','Per week'],['month','Per month']].map(([v,l])=>`<option value="${v}" ${f.per===v?'selected':''}>${l}</option>`).join('')}</select>
+        <select data-fx="${f.id}" data-k="per" aria-label="How often">${[['barista','Per barista per day'],['day','Per day worked'],['week','Per week'],['month','Per month']].map(([v,l])=>`<option value="${v}" ${f.per===v?'selected':''}>${l}</option>`).join('')}</select>
         <button class="xbtn" data-act="delfx" data-id="${f.id}" aria-label="Remove">×</button></div>`).join('')}
       <button class="btn ghost sm" data-act="addfx" style="margin-top:6px">Add a cost</button>
-      <div class="costbox" style="margin-top:18px"><div><span class="muted">On a day you open</span><b>${peso(perDay,0)}</b></div><div><span class="muted">Cups to cover it</span><b>${m>0?Math.ceil(perDay/m):'—'}</b></div><div><span class="muted">Average profit per cup</span><b>${peso(m,0)}</b></div></div></div>`;
+      <div class="row" style="margin-top:18px"><span>Usual baristas on duty</span><span class="stepper"><button data-act="defstaff" data-n="-1" aria-label="One less">−</button><span>${nb}</span><button data-act="defstaff" data-n="1" aria-label="One more">+</button></span>
+        <span class="muted" style="font-size:13px">Change a single day in Money → Day, next to Staff pay.</span></div>
+      <div class="costbox" style="margin-top:14px"><div><span class="muted">On a day you open</span><b>${peso(perDay,0)}</b></div><div><span class="muted">Cups to cover it</span><b>${m>0?Math.ceil(perDay/m):'—'}</b></div><div><span class="muted">Average profit per cup</span><b>${peso(m,0)}</b></div></div></div>`;
   }else{
     const c=state.cloud;
     body=`<div class="data-actions">
@@ -875,7 +910,7 @@ function recipeModal(){
   openModal(`<h2>${m._new?(isA?'Add an add-on':m.cat==='Snacks'?'Add a snack':'Add a drink'):'Edit '+esc(m.name)}</h2>
   <div class="form-grid" style="margin-top:12px">
     <label class="fld full">Name<input id="d-name" value="${esc(m.name)}"></label>
-    ${isA?`<label class="fld">For<select id="d-cat">${['All',...new Set(state.menu.map(x=>x.cat))].map(c=>`<option value="${esc(c)}" ${c===m.cat?'selected':''}>${c==='All'?'All drinks':esc(c)}</option>`).join('')}</select></label>
+    ${isA?`<label class="fld">For<select id="d-cat">${['All',...new Set(state.menu.map(x=>x.cat)),...state.menu.map(x=>'item:'+x.id)].map(c=>`<option value="${esc(c)}" ${c===m.cat?'selected':''}>${esc(c==='All'?'All drinks':c.startsWith('item:')?'Only '+item(c.slice(5)).name:'All '+c.toLowerCase())}</option>`).join('')}</select></label>
       <label class="fld">Extra price (₱)<input id="d-price" type="number" inputmode="decimal" value="${m.price}"></label>`
     :`<label class="fld">Category<select id="d-cat">${[...new Set([...state.menu.map(x=>x.cat),'Coffee','Milk','Snacks'])].map(c=>`<option ${c===m.cat?'selected':''}>${esc(c)}</option>`).join('')}<option value="__new">New category…</option></select></label>
     <label class="fld" id="d-newcat-wrap" hidden>New category name<input id="d-newcat" placeholder="e.g. Pastries, Non-coffee"></label>
@@ -943,7 +978,7 @@ function wasteModal(){
   const upd=()=>{const s=sup($('#w-s').value);$('#w-u').textContent=s?'('+s.unit+')':''};$('#w-s').onchange=upd;upd()}
 function choiceModal(m){const max=Math.max(1,+(m.choices.max)||1),t=esc((m.choices.title||'option').toLowerCase());
   if(max===1){openModal(`<h2>${esc(m.name)}</h2><p class="muted" style="margin:0 0 14px">Choose ${t}.</p>
-    <div class="choice-grid">${m.choices.options.map(o=>`<button class="choice" data-act="add" data-id="${m.id}" data-choice="${o.id}">${esc(o.name)}${o.price?`<small>+${peso(o.price)}</small>`:''}</button>`).join('')}</div>
+    <div class="choice-grid">${m.choices.options.map(o=>`<button class="choice" data-act="add" data-id="${m.id}" data-choice="${o.id}">${esc(o.name)}${m.choices.options.some(x=>x.price)?`<small>${peso(m.price+(o.price||0))}</small>`:''}</button>`).join('')}</div>
     <div class="acts"><button class="btn ghost" data-act="close">Cancel</button></div>`,true);return}
   draft={pick:[],m:m.id,max};
   openModal(`<h2>${esc(m.name)}</h2><p class="muted" style="margin:0 0 14px">Choose up to ${max} ${t}s.</p>
@@ -1123,6 +1158,9 @@ const acts={
   day:d=>{const n=+d.n,P=ui.period||'day',a=ui.moneyDay||today();
     ui.moneyDay=n===0?null:P==='day'?shiftKey(a,n):P==='week'?shiftKey(weekStart(a),7*n):addMonths(a,n);
     if(ui.moneyDay&&periodRange(P,ui.moneyDay).to>=today())ui.moneyDay=null;render()},
+  staff:d=>{const k=d.k,I=idx(),cur=baristaCount(k,I.work.has(k)||k===today());if(!state.staffDays)state.staffDays={};
+    state.staffDays[k]=Math.max(0,Math.min(10,cur+(+d.n)));save();toast(state.staffDays[k]?`${state.staffDays[k]} barista${state.staffDays[k]===1?'':'s'} on duty for ${k===today()?'today':fmtDay(k)}.`:`No barista pay for ${k===today()?'today':fmtDay(k)}.`);render()},
+  defstaff:d=>{state.settings.baristas=Math.max(0,Math.min(10,(state.settings.baristas??1)+(+d.n)));save();render()},
   period:d=>{ui.period=d.p;ui.moneyDay=null;render()},
   week:d=>{const n=+d.n;ui.week=shiftKey(ui.week||weekStart(today()),n);if(ui.week>=weekStart(today()))ui.week=null;render()},
   delexp:d=>{state.expenses=state.expenses.filter(e=>e.id!==d.id);save();render()},
